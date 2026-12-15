@@ -65,6 +65,11 @@ class Conflict(AppError):
     default_code = "conflict"
 
 
+class Unprocessable(AppError):
+    status_code = 422
+    default_code = "validation_error"
+
+
 class ServiceUnavailable(AppError):
     status_code = 503
     default_code = "service_unavailable"

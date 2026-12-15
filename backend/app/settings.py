@@ -15,6 +15,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 DEFAULT_JWT_SECRET = "dev-only-secret-change-me"
 MIN_PRODUCTION_SECRET_LENGTH = 32
 
+MIN_PASSWORD_LENGTH = 8
+MAX_PASSWORD_LENGTH = 128  # stops someone sending a 10 MB "password" to burn CPU in Argon2
+
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 

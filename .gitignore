@@ -10,3 +10,4 @@ htmlcov/
 *.db-shm
 .env
 *.egg-info/
+INTERVIEW_PREP.md

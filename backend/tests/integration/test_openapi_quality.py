@@ -50,6 +50,19 @@ def test_every_endpoint_documents_error_responses(operations):
         assert errors, f"{name} lists no error responses"
 
 
+def test_422_responses_use_the_standard_error_model(operations):
+    for name, op in operations:
+        if "422" in op["responses"]:
+            schema = op["responses"]["422"]["content"]["application/json"]["schema"]
+            assert schema == {"$ref": "#/components/schemas/ErrorResponse"}, name
+
+
+def test_secured_endpoints_document_401(operations):
+    for name, op in operations:
+        if op.get("security"):
+            assert "401" in op["responses"], f"{name} is secured but does not list 401"
+
+
 def test_every_endpoint_with_a_body_has_a_request_model(operations):
     for name, op in operations:
         if "requestBody" in op:

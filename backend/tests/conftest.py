@@ -1,12 +1,19 @@
+from itertools import count
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 from alembic import command
 from alembic.config import Config
 from fastapi.testclient import TestClient
+from sqlalchemy import select
 
 from app.main import create_app
+from app.models.audit import AuditLog
+from app.models.user import User
+from app.security import create_access_token, hash_password
 from app.settings import Settings
+from tests.helpers import TEST_PASSWORD
 
 BACKEND_DIR = Path(__file__).resolve().parents[1]
 
@@ -43,3 +50,82 @@ def app(settings):
 def client(app):
     with TestClient(app) as test_client:
         yield test_client
+
+
+@pytest.fixture(scope="session")
+def password_hash() -> str:
+    """Argon2 is deliberately slow, so hash the shared test password only once."""
+    return hash_password(TEST_PASSWORD)
+
+
+@pytest.fixture
+def create_user(app, password_hash):
+    """create_user(role="member") -> object with id, email, role, password. Inserted directly."""
+    numbers = count(1)
+
+    def make(role="member", email=None, name=None, is_active=True) -> SimpleNamespace:
+        n = next(numbers)
+        email = email or f"{role}{n}@example.com"
+        with app.state.db.write_session() as db:
+            user = User(
+                email=email,
+                name=name or f"Test {role.title()} {n}",
+                password_hash=password_hash,
+                role=role,
+                is_active=is_active,
+            )
+            db.add(user)
+            db.commit()
+            return SimpleNamespace(
+                id=user.id, email=email, role=role, name=user.name, password=TEST_PASSWORD
+            )
+
+    return make
+
+
+@pytest.fixture
+def headers_for(app, settings):
+    """headers_for(user) -> Authorization header with a valid token for that user."""
+
+    def make(user) -> dict:
+        with app.state.db.read_session() as db:
+            row = db.get(User, user.id)
+            token = create_access_token(row, settings)
+        return {"Authorization": f"Bearer {token}"}
+
+    return make
+
+
+@pytest.fixture
+def member(create_user):
+    return create_user("member")
+
+
+@pytest.fixture
+def librarian(create_user):
+    return create_user("librarian")
+
+
+@pytest.fixture
+def admin(create_user):
+    return create_user("admin")
+
+
+@pytest.fixture
+def db_rows(app):
+    """db_rows(Model) -> all rows of a table, read straight from the database."""
+
+    def read(model):
+        with app.state.db.read_session() as db:
+            return list(db.scalars(select(model).order_by(model.id)))
+
+    return read
+
+
+@pytest.fixture
+def audit_rows(db_rows):
+    def read(action=None):
+        rows = db_rows(AuditLog)
+        return [r for r in rows if action is None or r.action == action]
+
+    return read
