@@ -7,6 +7,8 @@ matrix, so a new endpoint cannot be added in a later phase without being listed 
 
 import pytest
 
+from tests.factories import seed_catalogue
+
 API = "/api/v1"
 ALL = ("member", "librarian", "admin")
 STAFF = ("librarian", "admin")
@@ -22,6 +24,20 @@ ROLE_MATRIX = [
     ("PATCH", "/users/{user_id}/active", ADMIN, "/users/{other}/active", {"is_active": True}),
     ("GET", "/members", STAFF, "/members?q=ab", None),
     ("GET", "/audit-logs", ADMIN, "/audit-logs", None),
+    # catalogue
+    ("GET", "/authors", ALL, "/authors", None),
+    ("POST", "/authors", STAFF, "/authors", {"name": "Matrix Author"}),
+    ("GET", "/categories", ALL, "/categories", None),
+    ("POST", "/categories", STAFF, "/categories", {"name": "Matrix Category"}),
+    ("GET", "/books", ALL, "/books", None),
+    ("GET", "/books/{book_id}", ALL, "/books/{book}", None),
+    ("POST", "/books", STAFF, "/books", "NEW_BOOK"),
+    ("PATCH", "/books/{book_id}", STAFF, "/books/{book}", {"title": "Renamed"}),
+    ("DELETE", "/books/{book_id}", STAFF, "/books/{book}", None),
+    ("GET", "/books/{book_id}/copies", STAFF, "/books/{book}/copies", None),
+    ("POST", "/books/{book_id}/copies", STAFF, "/books/{book}/copies", {"barcode": "MX-0001"}),
+    ("GET", "/copies/by-barcode/{barcode}", STAFF, "/copies/by-barcode/{barcode}", None),
+    ("PATCH", "/copies/{copy_id}", STAFF, "/copies/{copy}", {"status": "available"}),
 ]
 
 PUBLIC = {
@@ -32,9 +48,10 @@ PUBLIC = {
 
 
 @pytest.fixture
-def people(create_user, headers_for):
+def people(app, create_user, headers_for):
     users = {role: create_user(role) for role in ALL}
     users["other"] = create_user("member")  # a target that is nobody's own account
+    users["catalogue"] = seed_catalogue(app, users["admin"])
     return users, {role: headers_for(users[role]) for role in ALL}
 
 
@@ -46,7 +63,16 @@ def people(create_user, headers_for):
 )
 def test_role_against_endpoint(client, people, role, method, path, allowed, url, body):
     users, headers = people
-    url = f"{API}{url.format(other=users['other'].id)}"
+    seeded = users["catalogue"]
+    url = url.format(
+        other=users["other"].id, book=seeded.book_id, copy=seeded.copy_id, barcode=seeded.barcode
+    )
+    url = f"{API}{url}"
+    if body == "NEW_BOOK":
+        body = {
+            "isbn": "9780000000002", "title": "Matrix Book",
+            "category_id": seeded.category_id, "author_ids": [seeded.author_id],
+        }  # fmt: skip
     response = client.request(method, url, json=body, headers=headers.get(role, {}))
     if role == "anonymous":
         assert response.status_code == 401

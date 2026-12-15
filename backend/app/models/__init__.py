@@ -2,6 +2,7 @@
 
 from app.models.audit import AuditLog
 from app.models.base import Base
+from app.models.catalogue import Author, Book, BookAuthor, Category, Copy
 from app.models.user import User
 
-__all__ = ["AuditLog", "Base", "User"]
+__all__ = ["Author", "AuditLog", "Base", "Book", "BookAuthor", "Category", "Copy", "User"]

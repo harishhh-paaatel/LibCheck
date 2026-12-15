@@ -8,7 +8,7 @@ from fastapi.openapi.utils import get_openapi
 
 from app.db import Database
 from app.errors import register_error_handlers
-from app.routers import audit, auth, health, users
+from app.routers import audit, auth, books, catalogue, copies, health, users
 from app.settings import Settings, get_settings
 
 API_DESCRIPTION = (
@@ -44,7 +44,15 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         allow_headers=["Authorization", "Content-Type"],
     )
     register_error_handlers(app)
-    for router in (health.router, auth.router, users.router, audit.router):
+    for router in (
+        health.router,
+        auth.router,
+        users.router,
+        catalogue.router,
+        books.router,
+        copies.router,
+        audit.router,
+    ):
         app.include_router(router, prefix=settings.api_prefix)
 
     app.openapi = lambda: _build_openapi(app)
