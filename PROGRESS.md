@@ -9,9 +9,10 @@ Read this first when continuing in a new session.
 - Phase 3: authors, categories, books, copies, barcode lookup, delete-409, audit coverage test
 - Phase 4: loans (borrow/return/renew), partial unique index, concurrency tests (2 and 10 simultaneous)
 - Phase 5: fines (created only when late), part payments, overpayment 409, admin waive-all, borrow block > Rs 100, DB triggers, forced-failure return test
+- Phase 6: reservations queue, 3-day holds, expiry sweep, held-copy borrow rules, book-delete 409 incl. reservations
 
 ## Left
-- Phases 6-11 (reservations, search, email, analytics, frontend, docker/readme)
+- Phases 7-11 (search, email, analytics, frontend, docker/readme)
 
 ## Known problems / limits
 - Docker is not installed on the dev machine, so Compose is not run locally (CI job builds it).
@@ -30,3 +31,7 @@ Read this first when continuing in a new session.
 - Fine owed = amount - waived - sum(payments), calculated (column_property / SQL). Overpayment is 409 `overpayment`. Payments recorded by staff only (cash at desk).
 - DB triggers (SQLite) block payments+waived > fine and any change/delete of fine_payments rows.
 - Test suite takes ~100s locally (a fresh migrated SQLite per test).
+- Run tests fast with: `pytest -n 4` (xdist). Whole suite ~35s that way, ~100s serial.
+- Hold expiry is lazy (inside borrow/reserve for that book) plus `reservations.sweep_expired_holds` (the phase 8 worker will call it). Read endpoints never write; they show `hold_expired`.
+- Reserving is allowed for any logged-in user (also staff); reservable even if a book has zero copies.
+- A returned/added/restored copy is offered to the queue first via `reservations.release_copy` (single place that decides available vs on_hold).

@@ -13,7 +13,7 @@ from app.models.base import utcnow
 from app.models.catalogue import Copy
 from app.models.loan import Loan
 from app.models.user import User
-from app.services import audit, fines
+from app.services import audit, fines, reservations
 from app.services.common import paginate
 from app.settings import Settings
 
@@ -105,6 +105,9 @@ def borrow(
             f"A member can have at most {settings.max_active_loans} active loans.",
             "loan_limit_reached",
         )
+    if reservations.expire_holds(db, settings, now, book_id=copy.book_id):
+        db.commit()  # finished maintenance work: keep it even if this borrow is refused
+        db.refresh(copy)
     owed = fines.total_owed_paise(db, borrower.id)
     if owed > settings.borrow_block_over_paise:  # owing MORE than Rs 100 blocks borrowing
         raise Conflict(
@@ -112,7 +115,7 @@ def borrow(
             f"{settings.borrow_block_over_paise} paise must be paid before borrowing.",
             "fines_block_borrowing",
         )
-    _check_copy_can_be_borrowed(db, copy, borrower)
+    _check_copy_can_be_borrowed(db, copy, borrower)  # allows a held copy for its holder only
 
     loan = Loan(
         copy_id=copy.id,
@@ -127,6 +130,7 @@ def borrow(
     except IntegrityError as exc:  # backstop: the partial unique index caught a double loan
         db.rollback()
         raise Conflict("This copy is already on loan.", "copy_not_available") from exc
+    reservations.fulfil_for_borrow(db, settings, actor.id, borrower, copy, now)
     audit.record(
         db, actor_id=actor.id, action="loan.issued", entity_type="loan",
         entity_id=loan.id, after=loan_snapshot(loan),
@@ -141,6 +145,9 @@ def _check_copy_can_be_borrowed(db: Session, copy: Copy, borrower: User) -> None
     if copy.status == "on_loan":
         raise Conflict("This copy is already on loan.", "copy_not_available")
     if copy.status == "on_hold":
+        reservation = reservations.held_reservation(db, copy)
+        if reservation is not None and reservation.user_id == borrower.id:
+            return  # the hold is theirs
         raise Conflict("This copy is being held for another member.", "copy_on_hold")
     raise Conflict("This copy has been withdrawn.", "copy_withdrawn")
 
@@ -161,12 +168,16 @@ def return_loan(
     before = loan_snapshot(loan)
     loan.returned_at = now  # 1. close the loan
     fine = fines.create_fine_if_late(db, settings, actor, loan, now)  # 2. fine, only if late
-    loan.copy.status = "available"  # 3. free the copy
+    held_for = reservations.release_copy(db, settings, actor.id, loan.copy, now)  # 3. free or hold
     db.flush()
     audit.record(  # 4. audit
         db, actor_id=actor.id, action="loan.returned", entity_type="loan",
         entity_id=loan.id, before=before,
-        after={**loan_snapshot(loan), "fine_paise": fine.amount_paise if fine else 0},
+        after={
+            **loan_snapshot(loan),
+            "fine_paise": fine.amount_paise if fine else 0,
+            "held_for_reservation_id": held_for.id if held_for else None,
+        },
     )  # fmt: skip
     db.commit()  # 5. everything above is saved together, or not at all
     db.refresh(loan)
@@ -189,6 +200,12 @@ def renew(
         )
     if loan.due_at < now:
         raise Conflict("An overdue loan cannot be renewed. Please return it.", "loan_overdue")
+
+    if reservations.has_waiting(db, loan.copy.book_id):
+        raise Conflict(
+            "Another member is waiting for this book, so it cannot be renewed.",
+            "reservation_waiting",
+        )
 
     before = loan_snapshot(loan)
     loan.due_at = loan.due_at + timedelta(days=settings.loan_days)

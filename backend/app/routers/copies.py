@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Path, status
 
-from app.deps import ReadDb, StaffUser, WriteDb
+from app.deps import AppSettings, ReadDb, StaffUser, WriteDb
 from app.routers.responses import errors
 from app.schemas.catalogue import CopyCreate, CopyOut, CopyUpdate
 from app.services import catalogue as service
@@ -29,8 +29,10 @@ def list_copies(book_id: int, _staff: StaffUser, db: ReadDb) -> list[CopyOut]:
     description="Registers a copy with a unique barcode. It starts as available.",
     responses=errors(401, 403, 404, 409, 422),
 )
-def add_copy(book_id: int, body: CopyCreate, staff: StaffUser, db: WriteDb) -> CopyOut:
-    return CopyOut.model_validate(service.add_copy(db, staff, book_id, body.barcode))
+def add_copy(
+    book_id: int, body: CopyCreate, staff: StaffUser, db: WriteDb, settings: AppSettings
+) -> CopyOut:
+    return CopyOut.model_validate(service.add_copy(db, settings, staff, book_id, body.barcode))
 
 
 @router.get(
@@ -56,5 +58,9 @@ def copy_by_barcode(
     ),
     responses=errors(401, 403, 404, 409, 422),
 )
-def update_copy(copy_id: int, body: CopyUpdate, staff: StaffUser, db: WriteDb) -> CopyOut:
-    return CopyOut.model_validate(service.set_copy_status(db, staff, copy_id, body.status))
+def update_copy(
+    copy_id: int, body: CopyUpdate, staff: StaffUser, db: WriteDb, settings: AppSettings
+) -> CopyOut:
+    return CopyOut.model_validate(
+        service.set_copy_status(db, settings, staff, copy_id, body.status)
+    )

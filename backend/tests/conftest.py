@@ -1,3 +1,4 @@
+import shutil
 from itertools import count
 from pathlib import Path
 from types import SimpleNamespace
@@ -37,10 +38,18 @@ def settings(tmp_path) -> Settings:
     )
 
 
+@pytest.fixture(scope="session")
+def migrated_template(tmp_path_factory) -> Path:
+    """Run the real Alembic migrations ONCE; every test then starts from a copy of the file."""
+    path = tmp_path_factory.mktemp("template") / "template.db"
+    run_migrations(f"sqlite:///{path}")
+    return path
+
+
 @pytest.fixture
-def app(settings):
+def app(settings, migrated_template):
     """A real app on a real SQLite file whose tables were built by the migrations."""
-    run_migrations(settings.database_url)
+    shutil.copyfile(migrated_template, settings.database_url.removeprefix("sqlite:///"))
     application = create_app(settings)
     yield application
     application.state.db.dispose()

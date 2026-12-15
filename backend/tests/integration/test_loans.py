@@ -49,7 +49,7 @@ def desk(client, librarian, headers_for):
 def add_copies(app, admin, book_id, count, prefix="X"):
     with app.state.db.write_session() as db:
         return [
-            catalogue.add_copy(db, admin, book_id, f"{prefix}-{i:04d}").barcode
+            catalogue.add_copy(db, app.state.settings, admin, book_id, f"{prefix}-{i:04d}").barcode
             for i in range(count)
         ]
 

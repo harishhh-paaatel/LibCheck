@@ -25,4 +25,4 @@ jobs:
           ruff check .
           ruff format --check .
       - name: Tests with coverage
-        run: pytest --cov=app --cov-report=term-missing
+        run: pytest -n auto --cov=app --cov-report=term-missing

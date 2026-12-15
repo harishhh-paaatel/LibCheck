@@ -5,6 +5,7 @@ from app.models.base import Base
 from app.models.catalogue import Author, Book, BookAuthor, Category, Copy
 from app.models.fine import Fine, FinePayment
 from app.models.loan import Loan
+from app.models.reservation import Reservation
 from app.models.user import User
 
 __all__ = [
@@ -18,5 +19,6 @@ __all__ = [
     "Fine",
     "FinePayment",
     "Loan",
+    "Reservation",
     "User",
 ]

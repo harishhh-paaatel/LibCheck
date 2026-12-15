@@ -7,7 +7,13 @@ matrix, so a new endpoint cannot be added in a later phase without being listed 
 
 import pytest
 
-from tests.factories import make_fine, make_loan, seed_catalogue
+from tests.factories import (
+    make_empty_book,
+    make_fine,
+    make_loan,
+    make_reservation,
+    seed_catalogue,
+)
 
 API = "/api/v1"
 ALL = ("member", "librarian", "admin")
@@ -48,6 +54,9 @@ ROLE_MATRIX = [
     ("GET", "/fines/{fine_id}", ALL, "/fines/{fine}", None),
     ("POST", "/fines/{fine_id}/payments", STAFF, "/fines/{fine}/payments", {"amount_paise": 100}),
     ("POST", "/fines/{fine_id}/waive", ADMIN, "/fines/{fine}/waive", None),
+    ("POST", "/reservations", ALL, "/reservations", "NEW_RESERVATION"),
+    ("GET", "/reservations", ALL, "/reservations", None),
+    ("DELETE", "/reservations/{reservation_id}", ALL, "/reservations/{reservation}", None),
 ]
 
 PUBLIC = {
@@ -64,6 +73,8 @@ def people(app, create_user, headers_for):
     users["catalogue"] = seed_catalogue(app, users["admin"])
     _, users["fine_id"] = make_fine(app, users["admin"], users["other"], users["catalogue"].book_id)
     users["loan_id"] = make_loan(app, users["admin"], users["other"], users["catalogue"].barcode)
+    empty_book = make_empty_book(app, users["admin"], users["catalogue"])  # nothing available
+    users["reservation_id"] = make_reservation(app, users["other"], empty_book)
     return users, {role: headers_for(users[role]) for role in ALL}
 
 
@@ -83,8 +94,11 @@ def test_role_against_endpoint(client, people, role, method, path, allowed, url,
         barcode=seeded.barcode,
         loan=users["loan_id"],
         fine=users["fine_id"],
+        reservation=users["reservation_id"],
     )
     url = f"{API}{url}"
+    if body == "NEW_RESERVATION":
+        body = {"book_id": seeded.book_id}
     if body == "NEW_LOAN":
         body = {"user_id": users["other"].id, "barcode": seeded.barcode}
     if body == "NEW_BOOK":

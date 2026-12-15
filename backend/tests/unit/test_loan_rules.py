@@ -15,7 +15,8 @@ def stock(app, admin, db):
     """Six copies of one book."""
     seeded = seed_catalogue(app, admin)
     codes = [seeded.barcode] + [
-        catalogue.add_copy(db, admin, seeded.book_id, f"U-{i}").barcode for i in range(5)
+        catalogue.add_copy(db, app.state.settings, admin, seeded.book_id, f"U-{i}").barcode
+        for i in range(5)
     ]
     return codes
 

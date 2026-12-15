@@ -12,7 +12,7 @@ import pytest
 from app.models.audit import AuditLog
 from app.schemas.catalogue import BookCreate
 from app.services import catalogue
-from tests.factories import make_fine, make_loan, seed_catalogue
+from tests.factories import make_fine, make_loan, make_reservation, seed_catalogue
 
 API = "/api/v1"
 
@@ -57,6 +57,12 @@ def lend(world):
 
 def new_fine(world):
     return make_fine(world.app, world.admin, world.member, world.seeded.book_id)[1]
+
+
+def lend_out_and_reserve(world, user):
+    """Seeded copy on loan to someone else, then `user` reserves the book."""
+    make_loan(world.app, world.admin, world.admin, world.seeded.barcode)
+    return make_reservation(world.app, user, world.seeded.book_id)
 
 
 SCENARIOS = {
@@ -114,6 +120,15 @@ SCENARIOS = {
     ),
     ("POST", "/fines/{fine_id}/waive"): lambda w: w.client.post(
         f"{API}/fines/{new_fine(w)}/waive", headers=w.h_admin
+    ),
+    ("POST", "/reservations"): lambda w: (
+        make_loan(w.app, w.admin, w.admin, w.seeded.barcode),
+        w.client.post(
+            f"{API}/reservations", json={"book_id": w.seeded.book_id}, headers=w.h_member
+        ),
+    )[1],
+    ("DELETE", "/reservations/{reservation_id}"): lambda w: w.client.delete(
+        f"{API}/reservations/{lend_out_and_reserve(w, w.member)}", headers=w.h_member
     ),
     ("PATCH", "/copies/{copy_id}"): lambda w: w.client.patch(
         f"{API}/copies/{w.seeded.copy_id}", json={"status": "withdrawn"}, headers=w.h_staff

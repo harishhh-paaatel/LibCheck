@@ -4,10 +4,13 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.errors import Conflict, NotFound
+from app.models.base import utcnow
 from app.models.catalogue import Author, Book, BookAuthor, Category, Copy
+from app.models.reservation import Reservation
 from app.models.user import User
-from app.services import audit
+from app.services import audit, reservations
 from app.services.common import like_pattern, paginate
+from app.settings import Settings
 
 # ---------------------------------------------------------------- snapshots
 
@@ -187,9 +190,10 @@ def delete_book(db: Session, actor: User, book_id: int) -> None:
     """
     book = get_book(db, book_id)
     copies = db.scalar(select(func.count(Copy.id)).where(Copy.book_id == book.id))
-    if copies:
+    reserved = db.scalar(select(func.count(Reservation.id)).where(Reservation.book_id == book.id))
+    if copies or reserved:
         raise Conflict(
-            "This book has copies, so it may have loan history. "
+            "This book has copies or reservations, so it has history. "
             "Withdraw its copies instead of deleting the book.",
             "book_has_history",
         )
@@ -224,13 +228,16 @@ def get_copy_by_barcode(db: Session, barcode: str) -> Copy:
     return copy
 
 
-def add_copy(db: Session, actor: User, book_id: int, barcode: str) -> Copy:
+def add_copy(
+    db: Session, settings: Settings, actor: User, book_id: int, barcode: str, now=None
+) -> Copy:
     book = get_book(db, book_id)
     if db.scalar(select(Copy.id).where(Copy.barcode == barcode)) is not None:
         raise Conflict("A copy with this barcode already exists.", "barcode_exists")
     copy = Copy(barcode=barcode, book_id=book.id, status="available")
     db.add(copy)
     db.flush()
+    reservations.release_copy(db, settings, actor.id, copy, now or utcnow())  # held if queue
     audit.record(
         db, actor_id=actor.id, action="copy.created", entity_type="copy",
         entity_id=copy.id, after=copy_snapshot(copy),
@@ -239,7 +246,9 @@ def add_copy(db: Session, actor: User, book_id: int, barcode: str) -> Copy:
     return copy
 
 
-def set_copy_status(db: Session, actor: User, copy_id: int, status: str) -> Copy:
+def set_copy_status(
+    db: Session, settings: Settings, actor: User, copy_id: int, status: str, now=None
+) -> Copy:
     copy = get_copy(db, copy_id)
     if copy.status in ("on_loan", "on_hold"):
         raise Conflict(
@@ -249,6 +258,8 @@ def set_copy_status(db: Session, actor: User, copy_id: int, status: str) -> Copy
     if copy.status != status:
         before = copy_snapshot(copy)
         copy.status = status
+        if status == "available":  # a restored copy goes to the queue first, if there is one
+            reservations.release_copy(db, settings, actor.id, copy, now or utcnow())
         audit.record(
             db, actor_id=actor.id,
             action="copy.withdrawn" if status == "withdrawn" else "copy.restored",

@@ -8,7 +8,18 @@ from fastapi.openapi.utils import get_openapi
 
 from app.db import Database
 from app.errors import register_error_handlers
-from app.routers import audit, auth, books, catalogue, copies, fines, health, loans, users
+from app.routers import (
+    audit,
+    auth,
+    books,
+    catalogue,
+    copies,
+    fines,
+    health,
+    loans,
+    reservations,
+    users,
+)
 from app.settings import Settings, get_settings
 
 API_DESCRIPTION = (
@@ -53,6 +64,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         copies.router,
         loans.router,
         fines.router,
+        reservations.router,
         audit.router,
     ):
         app.include_router(router, prefix=settings.api_prefix)
