@@ -33,7 +33,7 @@ def settings(tmp_path) -> Settings:
         env="test",
         database_url=f"sqlite:///{tmp_path / 'test.db'}",
         jwt_secret="test-secret-test-secret-test-secret-123",
-        sqlite_busy_timeout_ms=300,  # short, so lock tests fail fast
+        sqlite_busy_timeout_ms=1000,  # short enough for lock tests, long enough for races
     )
 
 
@@ -129,3 +129,10 @@ def audit_rows(db_rows):
         return [r for r in rows if action is None or r.action == action]
 
     return read
+
+
+@pytest.fixture
+def db(app):
+    """A write session for tests that call services directly."""
+    with app.state.db.write_session() as session:
+        yield session

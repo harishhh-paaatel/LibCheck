@@ -7,7 +7,7 @@ matrix, so a new endpoint cannot be added in a later phase without being listed 
 
 import pytest
 
-from tests.factories import seed_catalogue
+from tests.factories import make_loan, seed_catalogue
 
 API = "/api/v1"
 ALL = ("member", "librarian", "admin")
@@ -38,6 +38,12 @@ ROLE_MATRIX = [
     ("POST", "/books/{book_id}/copies", STAFF, "/books/{book}/copies", {"barcode": "MX-0001"}),
     ("GET", "/copies/by-barcode/{barcode}", STAFF, "/copies/by-barcode/{barcode}", None),
     ("PATCH", "/copies/{copy_id}", STAFF, "/copies/{copy}", {"status": "available"}),
+    # circulation
+    ("POST", "/loans", STAFF, "/loans", "NEW_LOAN"),
+    ("GET", "/loans", ALL, "/loans", None),
+    ("GET", "/loans/{loan_id}", ALL, "/loans/{loan}", None),
+    ("POST", "/loans/{loan_id}/return", STAFF, "/loans/{loan}/return", None),
+    ("POST", "/loans/{loan_id}/renew", ALL, "/loans/{loan}/renew", None),
 ]
 
 PUBLIC = {
@@ -52,6 +58,7 @@ def people(app, create_user, headers_for):
     users = {role: create_user(role) for role in ALL}
     users["other"] = create_user("member")  # a target that is nobody's own account
     users["catalogue"] = seed_catalogue(app, users["admin"])
+    users["loan_id"] = make_loan(app, users["admin"], users["other"], users["catalogue"].barcode)
     return users, {role: headers_for(users[role]) for role in ALL}
 
 
@@ -65,9 +72,15 @@ def test_role_against_endpoint(client, people, role, method, path, allowed, url,
     users, headers = people
     seeded = users["catalogue"]
     url = url.format(
-        other=users["other"].id, book=seeded.book_id, copy=seeded.copy_id, barcode=seeded.barcode
+        other=users["other"].id,
+        book=seeded.book_id,
+        copy=seeded.copy_id,
+        barcode=seeded.barcode,
+        loan=users["loan_id"],
     )
     url = f"{API}{url}"
+    if body == "NEW_LOAN":
+        body = {"user_id": users["other"].id, "barcode": seeded.barcode}
     if body == "NEW_BOOK":
         body = {
             "isbn": "9780000000002", "title": "Matrix Book",
