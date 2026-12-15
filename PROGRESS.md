@@ -10,9 +10,10 @@ Read this first when continuing in a new session.
 - Phase 4: loans (borrow/return/renew), partial unique index, concurrency tests (2 and 10 simultaneous)
 - Phase 5: fines (created only when late), part payments, overpayment 409, admin waive-all, borrow block > Rs 100, DB triggers, forced-failure return test
 - Phase 6: reservations queue, 3-day holds, expiry sweep, held-copy borrow rules, book-delete 409 incl. reservations
+- Phase 7: smart search (FTS5 ranked, prefix, filters, fuzzy fallback, hostile-input tests)
 
 ## Left
-- Phases 7-11 (search, email, analytics, frontend, docker/readme)
+- Phases 8-11 (email, analytics, frontend, docker/readme)
 
 ## Known problems / limits
 - Docker is not installed on the dev machine, so Compose is not run locally (CI job builds it).
@@ -35,3 +36,6 @@ Read this first when continuing in a new session.
 - Hold expiry is lazy (inside borrow/reserve for that book) plus `reservations.sweep_expired_holds` (the phase 8 worker will call it). Read endpoints never write; they show `hold_expired`.
 - Reserving is allowed for any logged-in user (also staff); reservable even if a book has zero copies.
 - A returned/added/restored copy is offered to the queue first via `reservations.release_copy` (single place that decides available vs on_hold).
+- Search is GET /books?q=. FTS index books_fts is updated by services (create/update/delete book) in the same transaction; `search.rebuild_index` exists. Alembic ignores books_fts* tables (include_object).
+- Fuzzy fallback = difflib over title+author words (threshold 0.75 in settings); loads all titles, so it is for small catalogues (known limit).
+- Search needs login (any role).

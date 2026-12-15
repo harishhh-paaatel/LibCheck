@@ -1,6 +1,6 @@
 """Books, authors, categories and copies: rules and transactions."""
 
-from sqlalchemy import func, select
+from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.errors import Conflict, NotFound
@@ -8,7 +8,7 @@ from app.models.base import utcnow
 from app.models.catalogue import Author, Book, BookAuthor, Category, Copy
 from app.models.reservation import Reservation
 from app.models.user import User
-from app.services import audit, reservations
+from app.services import audit, reservations, search
 from app.services.common import like_pattern, paginate
 from app.settings import Settings
 
@@ -89,13 +89,31 @@ def get_book(db: Session, book_id: int) -> Book:
 
 def list_books(
     db: Session,
+    settings: Settings,
     page: int,
     page_size: int,
     category_id: int | None = None,
     author_id: int | None = None,
     available: bool | None = None,
+    q: str | None = None,
 ):
-    query = select(Book).order_by(Book.title, Book.id)
+    """Returns (books, total, search_mode). search_mode is "fts", "fuzzy" or None."""
+    query = select(Book)
+    mode = None
+    q = (q or "").strip()
+    if q:
+        ids = search.fts_ranked_ids(db, settings, q)
+        mode = "fts"
+        if not ids:  # FTS found nothing: fall back to similarity (typo tolerance)
+            ids = search.fuzzy_ranked_ids(db, settings, q)
+            mode = "fuzzy"
+        query = query.where(Book.id.in_(ids))
+        if ids:  # keep the ranking order
+            query = query.order_by(
+                case({book_id: i for i, book_id in enumerate(ids)}, value=Book.id)
+            )
+    else:
+        query = query.order_by(Book.title, Book.id)
     if category_id is not None:
         query = query.where(Book.category_id == category_id)
     if author_id is not None:
@@ -106,7 +124,8 @@ def list_books(
         query = query.where(Book.available_copies > 0)
     elif available is False:
         query = query.where(Book.available_copies == 0)
-    return paginate(db, query, page, page_size)
+    items, total = paginate(db, query, page, page_size)
+    return items, total, mode
 
 
 def _load_authors(db: Session, author_ids: list[int]) -> list[Author]:
@@ -142,6 +161,7 @@ def create_book(db: Session, actor: User, data) -> Book:
     book.authors = authors
     db.add(book)
     db.flush()
+    search.reindex_book(db, book)  # same transaction as the book itself
     audit.record(
         db, actor_id=actor.id, action="book.created", entity_type="book",
         entity_id=book.id, after=book_snapshot(book),
@@ -171,6 +191,7 @@ def update_book(db: Session, actor: User, book_id: int, data) -> Book:
         book.authors = _load_authors(db, changes["author_ids"])
     db.flush()
     db.refresh(book)
+    search.reindex_book(db, book)
     after = book_snapshot(book)
     if after != before:
         audit.record(
@@ -198,6 +219,7 @@ def delete_book(db: Session, actor: User, book_id: int) -> None:
             "book_has_history",
         )
     before = book_snapshot(book)
+    search.remove_from_index(db, book.id)
     db.delete(book)  # the ORM also removes the book_authors link rows
     audit.record(
         db, actor_id=actor.id, action="book.deleted", entity_type="book",

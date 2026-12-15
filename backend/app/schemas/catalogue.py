@@ -3,6 +3,8 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.common import Page
+
 BARCODE_PATTERN = re.compile(r"^[A-Za-z0-9-]{3,40}$")
 
 
@@ -66,6 +68,14 @@ class BookOut(BaseModel):
     authors: list[AuthorOut]
     total_copies: int = Field(description="Copies that are not withdrawn")
     available_copies: int = Field(description="Copies that can be borrowed right now")
+
+
+class BookPage(Page[BookOut]):
+    search_mode: Literal["fts", "fuzzy"] | None = Field(
+        default=None,
+        description="fts = normal ranked search; fuzzy = nothing matched exactly, "
+        "so these are similar-looking titles/authors (typo tolerance); null = no search text",
+    )
 
 
 class BookCreate(BaseModel):

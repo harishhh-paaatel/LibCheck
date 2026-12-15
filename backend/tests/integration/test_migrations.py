@@ -16,7 +16,15 @@ def test_migration_creates_users_table(app):
 def test_models_and_migrations_agree(app):
     """If someone edits a model but forgets the migration, this fails."""
     with app.state.db.engine.connect() as connection:
-        context = MigrationContext.configure(connection, opts={"compare_type": True})
+        context = MigrationContext.configure(
+            connection,
+            opts={
+                "compare_type": True,
+                "include_object": lambda obj, name, type_, reflected, compare_to: (
+                    not name.startswith("books_fts")
+                ),
+            },
+        )
         assert compare_metadata(context, Base.metadata) == []
 
 

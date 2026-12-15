@@ -1,9 +1,10 @@
-from fastapi import APIRouter, Response, status
+from typing import Annotated
 
-from app.deps import CurrentUser, Pagination, ReadDb, StaffUser, WriteDb
+from fastapi import APIRouter, Query, Response, status
+
+from app.deps import AppSettings, CurrentUser, Pagination, ReadDb, StaffUser, WriteDb
 from app.routers.responses import errors
-from app.schemas.catalogue import BookCreate, BookOut, BookUpdate
-from app.schemas.common import Page
+from app.schemas.catalogue import BookCreate, BookOut, BookPage, BookUpdate
 from app.services import catalogue as service
 
 router = APIRouter(prefix="/books", tags=["Catalogue & Inventory"])
@@ -11,12 +12,15 @@ router = APIRouter(prefix="/books", tags=["Catalogue & Inventory"])
 
 @router.get(
     "",
-    response_model=Page[BookOut],
-    summary="List books",
+    response_model=BookPage,
+    summary="List and search books",
     description=(
-        "Paginated catalogue sorted by title. Filter by `category_id`, `author_id` and "
-        "`available` (true = at least one copy can be borrowed now). Availability is "
-        "calculated from the copies table."
+        "Paginated catalogue. Without `q` it is sorted by title. With `q` it is a ranked "
+        "search over title, author, ISBN and category using SQLite FTS5: partial words match "
+        "(`tolk` finds Tolkien), special characters are harmless, and if nothing matches a "
+        "similarity search tolerates small typos (`search_mode` says which was used). "
+        "Filters `category_id`, `author_id` and `available` (true = at least one copy can be "
+        "borrowed now) combine with the search."
     ),
     responses=errors(401, 422),
 )
@@ -24,14 +28,17 @@ def list_books(
     _user: CurrentUser,
     db: ReadDb,
     paging: Pagination,
+    settings: AppSettings,
+    q: Annotated[str | None, Query(max_length=100, description="Search text")] = None,
     category_id: int | None = None,
     author_id: int | None = None,
     available: bool | None = None,
-) -> Page[BookOut]:
-    items, total = service.list_books(
-        db, paging.page, paging.page_size, category_id, author_id, available
+) -> BookPage:
+    items, total, mode = service.list_books(
+        db, settings, paging.page, paging.page_size, category_id, author_id, available, q
     )
-    return Page[BookOut](
+    return BookPage(
+        search_mode=mode,
         items=[BookOut.model_validate(b) for b in items],
         total=total, page=paging.page, page_size=paging.page_size,
     )  # fmt: skip

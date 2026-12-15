@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     hold_days: int = 3  # a returned copy is held this long for the first in queue
     reminder_days_before_due: int = 2
 
+    # ---- search -----------------------------------------------------------
+    fuzzy_min_score: float = 0.75  # 0..1; how similar a word must be to count as a typo match
+    fuzzy_max_results: int = 50
+    search_max_candidates: int = 1000  # ranked ids taken from FTS before filters
+
     # ---- security ---------------------------------------------------------
     access_token_minutes: int = 30
     max_failed_logins: int = 5
