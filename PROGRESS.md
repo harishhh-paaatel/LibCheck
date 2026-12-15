@@ -8,9 +8,10 @@ Read this first when continuing in a new session.
 
 - Phase 3: authors, categories, books, copies, barcode lookup, delete-409, audit coverage test
 - Phase 4: loans (borrow/return/renew), partial unique index, concurrency tests (2 and 10 simultaneous)
+- Phase 5: fines (created only when late), part payments, overpayment 409, admin waive-all, borrow block > Rs 100, DB triggers, forced-failure return test
 
 ## Left
-- Phases 5-11 (fines, reservations, search, email, analytics, frontend, docker/readme)
+- Phases 6-11 (reservations, search, email, analytics, frontend, docker/readme)
 
 ## Known problems / limits
 - Docker is not installed on the dev machine, so Compose is not run locally (CI job builds it).
@@ -26,3 +27,6 @@ Read this first when continuing in a new session.
 - A member asking for another member's loan gets 404 (not 403); asking list with user_id=other gets 403.
 - Late days = whole 24h periods after due time (first 24h late is free). Renewal extends from the current due date by 14 days.
 - Phase 4 return only closes loan + frees copy + audit; fine/hold/email steps are added in phases 5, 6, 8 inside the same transaction.
+- Fine owed = amount - waived - sum(payments), calculated (column_property / SQL). Overpayment is 409 `overpayment`. Payments recorded by staff only (cash at desk).
+- DB triggers (SQLite) block payments+waived > fine and any change/delete of fine_payments rows.
+- Test suite takes ~100s locally (a fresh migrated SQLite per test).

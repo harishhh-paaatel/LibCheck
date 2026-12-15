@@ -13,7 +13,7 @@ from app.models.base import utcnow
 from app.models.catalogue import Copy
 from app.models.loan import Loan
 from app.models.user import User
-from app.services import audit
+from app.services import audit, fines
 from app.services.common import paginate
 from app.settings import Settings
 
@@ -105,6 +105,13 @@ def borrow(
             f"A member can have at most {settings.max_active_loans} active loans.",
             "loan_limit_reached",
         )
+    owed = fines.total_owed_paise(db, borrower.id)
+    if owed > settings.borrow_block_over_paise:  # owing MORE than Rs 100 blocks borrowing
+        raise Conflict(
+            f"This member owes {owed} paise in fines. Fines over "
+            f"{settings.borrow_block_over_paise} paise must be paid before borrowing.",
+            "fines_block_borrowing",
+        )
     _check_copy_can_be_borrowed(db, copy, borrower)
 
     loan = Loan(
@@ -153,13 +160,16 @@ def return_loan(
 
     before = loan_snapshot(loan)
     loan.returned_at = now  # 1. close the loan
-    loan.copy.status = "available"  # 2. free the copy
+    fine = fines.create_fine_if_late(db, settings, actor, loan, now)  # 2. fine, only if late
+    loan.copy.status = "available"  # 3. free the copy
     db.flush()
-    audit.record(  # 3. audit
+    audit.record(  # 4. audit
         db, actor_id=actor.id, action="loan.returned", entity_type="loan",
-        entity_id=loan.id, before=before, after=loan_snapshot(loan),
+        entity_id=loan.id, before=before,
+        after={**loan_snapshot(loan), "fine_paise": fine.amount_paise if fine else 0},
     )  # fmt: skip
-    db.commit()  # everything above is saved together, or not at all
+    db.commit()  # 5. everything above is saved together, or not at all
+    db.refresh(loan)
     return loan
 
 

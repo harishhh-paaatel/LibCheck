@@ -36,6 +36,7 @@ class LoanOut(BaseModel):
     returned_at: datetime | None
     renewals_count: int
     is_overdue: bool = Field(description="Active and past the due time")
+    fine_paise: int = Field(description="Fine charged when this loan was returned late (or 0)")
     expected_fine_paise: int = Field(
         description="For an overdue active loan: the fine if returned now. Otherwise 0."
     )
@@ -61,5 +62,6 @@ class LoanOut(BaseModel):
             returned_at=loan.returned_at,
             renewals_count=loan.renewals_count,
             is_overdue=overdue,
+            fine_paise=loan.fine.amount_paise if loan.fine else 0,
             expected_fine_paise=expected,
         )

@@ -12,7 +12,7 @@ import pytest
 from app.models.audit import AuditLog
 from app.schemas.catalogue import BookCreate
 from app.services import catalogue
-from tests.factories import make_loan, seed_catalogue
+from tests.factories import make_fine, make_loan, seed_catalogue
 
 API = "/api/v1"
 
@@ -53,6 +53,10 @@ def new_isbn_book(world, isbn="9780000000555"):
 def lend(world):
     """A fresh active loan of the seeded copy to the member."""
     return make_loan(world.app, world.admin, world.member, world.seeded.barcode)
+
+
+def new_fine(world):
+    return make_fine(world.app, world.admin, world.member, world.seeded.book_id)[1]
 
 
 SCENARIOS = {
@@ -104,6 +108,12 @@ SCENARIOS = {
     ),
     ("POST", "/loans/{loan_id}/renew"): lambda w: w.client.post(
         f"{API}/loans/{lend(w)}/renew", headers=w.h_member
+    ),
+    ("POST", "/fines/{fine_id}/payments"): lambda w: w.client.post(
+        f"{API}/fines/{new_fine(w)}/payments", json={"amount_paise": 100}, headers=w.h_staff
+    ),
+    ("POST", "/fines/{fine_id}/waive"): lambda w: w.client.post(
+        f"{API}/fines/{new_fine(w)}/waive", headers=w.h_admin
     ),
     ("PATCH", "/copies/{copy_id}"): lambda w: w.client.patch(
         f"{API}/copies/{w.seeded.copy_id}", json={"status": "withdrawn"}, headers=w.h_staff
