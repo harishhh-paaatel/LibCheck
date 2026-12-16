@@ -203,8 +203,3 @@ return. Sending happens later in the worker.
 - Without the worker, an expired hold is only released when someone next reserves or borrows
   that title.
 - The Docker setup is for development: plain HTTP, ports bound to `127.0.0.1`.
-
-## Note on AI assistance
-
-This project was built with substantial help from an AI coding assistant (Claude), which wrote
-most of the code and tests to the author's specification.
