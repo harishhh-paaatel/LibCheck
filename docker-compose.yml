@@ -1,0 +1,48 @@
+# Development setup. Ports are bound to 127.0.0.1 so nothing is reachable from the network.
+# For anything real: LIBCHECK_ENV=production and your own LIBCHECK_JWT_SECRET.
+x-backend: &backend
+  build: ./backend
+  image: libcheck-backend
+  environment:
+    LIBCHECK_ENV: ${LIBCHECK_ENV:-development}
+    LIBCHECK_JWT_SECRET: ${LIBCHECK_JWT_SECRET:-dev-only-secret-change-me}
+    LIBCHECK_DATABASE_URL: sqlite:////data/libcheck.db
+    LIBCHECK_EMAIL_BACKEND: smtp
+    LIBCHECK_SMTP_HOST: mailpit
+    LIBCHECK_SMTP_PORT: "1025"
+    LIBCHECK_DEMO_PASSWORD: ${LIBCHECK_DEMO_PASSWORD:-}
+  volumes:
+    - data:/data
+
+services:
+  api:
+    <<: *backend
+    ports:
+      - "127.0.0.1:8000:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=3)"]
+      interval: 3s
+      timeout: 5s
+      retries: 20
+
+  worker:
+    <<: *backend
+    command: ["python", "-m", "app.cli.email_worker"]
+    depends_on:
+      api:
+        condition: service_healthy # the api has applied the migrations by then
+
+  frontend:
+    build: ./frontend
+    ports:
+      - "127.0.0.1:8080:80"
+    depends_on:
+      - api
+
+  mailpit:
+    image: axllent/mailpit:v1.21
+    ports:
+      - "127.0.0.1:8025:8025" # web inbox: http://localhost:8025
+
+volumes:
+  data:

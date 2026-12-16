@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.coverage
+*.db*
+*.egg-info/
+tests/
+sent_emails/
+.env

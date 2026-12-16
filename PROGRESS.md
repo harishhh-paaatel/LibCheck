@@ -15,9 +15,11 @@ Read this first when continuing in a new session.
 - Phase 9: analytics (top books, loans per week, loan status, fine totals, category use)
 - Phase 10: frontend (plain ES modules): all screens; browser click-through still to do
 
-## Left
-- Phase 11 ( docker/readme), browser click-through, claims table
+- Phase 11: Dockerfiles, docker-compose, CI docker job, demo seed, README, screenshots
+- Browser click-through as member, librarian, admin (desktop and phone width)
 
+## Left
+- Confirm GitHub Actions passes (Docker is not installed locally)
 ## Known problems / limits
 - Docker is not installed on the dev machine, so Compose is not run locally (CI job builds it).
 
