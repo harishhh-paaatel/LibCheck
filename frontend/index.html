@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy"
+        content="default-src 'self'; connect-src 'self' http://localhost:8000 http://127.0.0.1:8000; object-src 'none'; base-uri 'none'; form-action 'self'">
+  <title>LibCheck</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header>
+    <a class="brand" href="#/books">LibCheck</a>
+    <nav id="nav" aria-label="Main"></nav>
+  </header>
+  <div id="notice" role="status" aria-live="polite"></div>
+  <main id="main" tabindex="-1"></main>
+  <noscript>LibCheck needs JavaScript.</noscript>
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

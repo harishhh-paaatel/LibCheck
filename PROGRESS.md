@@ -13,9 +13,10 @@ Read this first when continuing in a new session.
 - Phase 7: smart search (FTS5 ranked, prefix, filters, fuzzy fallback, hostile-input tests)
 - Phase 8: email outbox, file/SMTP senders, worker (holds + reminders + send with 3 retries)
 - Phase 9: analytics (top books, loans per week, loan status, fine totals, category use)
+- Phase 10: frontend (plain ES modules): all screens; browser click-through still to do
 
 ## Left
-- Phases 10-11 (frontend, docker/readme), browser click-through, claims table
+- Phase 11 ( docker/readme), browser click-through, claims table
 
 ## Known problems / limits
 - Docker is not installed on the dev machine, so Compose is not run locally (CI job builds it).
@@ -46,3 +47,4 @@ Read this first when continuing in a new session.
 - Overdue reminder is sent once per loan; due-soon once per loan per due date.
 - A one-off 25-minute test run on day 1 did not reproduce (464 tests in 43s the next day).
 - Analytics: staff only; weeks start Monday in UTC; 'most borrowed' is all time.
+- Frontend: serve `frontend/` on http://localhost:8080; it calls the API on port 8000 of the same host. Hash routing, one index.html. Token in sessionStorage.
