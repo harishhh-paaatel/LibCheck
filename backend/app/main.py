@@ -9,6 +9,7 @@ from fastapi.openapi.utils import get_openapi
 from app.db import Database
 from app.errors import register_error_handlers
 from app.routers import (
+    analytics,
     audit,
     auth,
     books,
@@ -65,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         loans.router,
         fines.router,
         reservations.router,
+        analytics.router,
         audit.router,
     ):
         app.include_router(router, prefix=settings.api_prefix)

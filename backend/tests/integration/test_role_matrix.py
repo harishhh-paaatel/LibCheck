@@ -57,6 +57,11 @@ ROLE_MATRIX = [
     ("POST", "/reservations", ALL, "/reservations", "NEW_RESERVATION"),
     ("GET", "/reservations", ALL, "/reservations", None),
     ("DELETE", "/reservations/{reservation_id}", ALL, "/reservations/{reservation}", None),
+    ("GET", "/analytics/top-books", STAFF, "/analytics/top-books", None),
+    ("GET", "/analytics/loans-per-week", STAFF, "/analytics/loans-per-week", None),
+    ("GET", "/analytics/loan-status", STAFF, "/analytics/loan-status", None),
+    ("GET", "/analytics/fines", STAFF, "/analytics/fines", None),
+    ("GET", "/analytics/category-usage", STAFF, "/analytics/category-usage", None),
 ]
 
 PUBLIC = {
