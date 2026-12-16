@@ -11,6 +11,7 @@ from app.models.fine import Fine, FinePayment
 from app.models.loan import Loan
 from app.models.user import User
 from app.services import audit
+from app.services import email as outbox
 from app.services.common import paginate
 from app.services.fine_rules import calculate_fine_paise
 from app.settings import Settings
@@ -61,6 +62,7 @@ def create_fine_if_late(
         db, actor_id=actor.id, action="fine.created", entity_type="fine",
         entity_id=fine.id, after=fine_snapshot(fine),
     )  # fmt: skip
+    outbox.queue_fine_created(db, loan.user, loan.copy.book.title, fine.id, fine.amount_paise)
     return fine
 
 

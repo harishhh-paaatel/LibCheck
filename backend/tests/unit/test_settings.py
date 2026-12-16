@@ -52,4 +52,5 @@ def test_business_rule_defaults_match_the_spec():
     assert s.hold_days == 3
     assert s.access_token_minutes == 30
     assert s.max_page_size == 100
-    assert s.email_max_attempts == 3
+    assert s.email_max_retries == 3
+    assert s.email_backend == "file"  # development never sends real email

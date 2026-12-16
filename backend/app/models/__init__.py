@@ -3,6 +3,7 @@
 from app.models.audit import AuditLog
 from app.models.base import Base
 from app.models.catalogue import Author, Book, BookAuthor, Category, Copy
+from app.models.email import EmailOutbox
 from app.models.fine import Fine, FinePayment
 from app.models.loan import Loan
 from app.models.reservation import Reservation
@@ -16,6 +17,7 @@ __all__ = [
     "BookAuthor",
     "Category",
     "Copy",
+    "EmailOutbox",
     "Fine",
     "FinePayment",
     "Loan",

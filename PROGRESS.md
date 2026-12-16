@@ -11,9 +11,10 @@ Read this first when continuing in a new session.
 - Phase 5: fines (created only when late), part payments, overpayment 409, admin waive-all, borrow block > Rs 100, DB triggers, forced-failure return test
 - Phase 6: reservations queue, 3-day holds, expiry sweep, held-copy borrow rules, book-delete 409 incl. reservations
 - Phase 7: smart search (FTS5 ranked, prefix, filters, fuzzy fallback, hostile-input tests)
+- Phase 8: email outbox, file/SMTP senders, worker (holds + reminders + send with 3 retries)
 
 ## Left
-- Phases 8-11 (email, analytics, frontend, docker/readme)
+- Phases 9-11 (analytics, frontend, docker/readme), browser click-through, claims table
 
 ## Known problems / limits
 - Docker is not installed on the dev machine, so Compose is not run locally (CI job builds it).
@@ -39,3 +40,7 @@ Read this first when continuing in a new session.
 - Search is GET /books?q=. FTS index books_fts is updated by services (create/update/delete book) in the same transaction; `search.rebuild_index` exists. Alembic ignores books_fts* tables (include_object).
 - Fuzzy fallback = difflib over title+author words (threshold 0.75 in settings); loads all titles, so it is for small catalogues (known limit).
 - Search needs login (any role).
+
+- Email: LIBCHECK_EMAIL_BACKEND=file (default, writes .eml to LIBCHECK_EMAIL_DIR) or smtp (Compose -> Mailpit). Worker: `python -m app.cli.email_worker [--once]`; run one only (delivery is at-least-once).
+- Overdue reminder is sent once per loan; due-soon once per loan per due date.
+- A one-off 25-minute test run on day 1 did not reproduce (464 tests in 43s the next day).

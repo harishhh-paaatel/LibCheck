@@ -67,10 +67,15 @@ class Settings(BaseSettings):
     max_page_size: int = 100
 
     # ---- email ------------------------------------------------------------
-    email_max_attempts: int = 3
+    email_max_retries: int = 3  # a failed email is tried again up to 3 more times
+    # "file" = write .eml files to email_dir (local development, nothing is sent anywhere)
+    # "smtp" = send to smtp_host:smtp_port (Docker Compose points this at Mailpit)
+    email_backend: Literal["file", "smtp"] = "file"
+    email_dir: str = "./sent_emails"
     smtp_host: str = "localhost"
     smtp_port: int = 1025  # Mailpit's default SMTP port
     email_from: str = "library@libcheck.local"
+    worker_interval_seconds: int = 60
 
     @model_validator(mode="after")
     def refuse_weak_secret_in_production(self) -> "Settings":

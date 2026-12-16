@@ -14,6 +14,7 @@ from app.models.catalogue import Copy
 from app.models.loan import Loan
 from app.models.user import User
 from app.services import audit, fines, reservations
+from app.services import email as outbox
 from app.services.common import paginate
 from app.settings import Settings
 
@@ -131,6 +132,7 @@ def borrow(
         db.rollback()
         raise Conflict("This copy is already on loan.", "copy_not_available") from exc
     reservations.fulfil_for_borrow(db, settings, actor.id, borrower, copy, now)
+    outbox.queue_loan_issued(db, borrower, copy.book.title, loan.id, loan.due_at)
     audit.record(
         db, actor_id=actor.id, action="loan.issued", entity_type="loan",
         entity_id=loan.id, after=loan_snapshot(loan),

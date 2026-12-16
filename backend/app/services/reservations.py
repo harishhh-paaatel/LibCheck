@@ -12,6 +12,7 @@ from app.models.catalogue import Book, Copy
 from app.models.reservation import Reservation
 from app.models.user import User
 from app.services import audit
+from app.services import email as outbox
 from app.services.common import paginate
 from app.settings import Settings
 
@@ -79,6 +80,9 @@ def release_copy(
         db, actor_id=actor_id, action="reservation.ready", entity_type="reservation",
         entity_id=first.id, before=before, after=snapshot(first),
     )  # fmt: skip
+    outbox.queue_reservation_ready(
+        db, first.user, first.book.title, first.id, first.hold_expires_at
+    )
     return first
 
 

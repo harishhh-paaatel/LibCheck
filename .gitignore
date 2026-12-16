@@ -11,3 +11,4 @@ htmlcov/
 .env
 *.egg-info/
 INTERVIEW_PREP.md
+sent_emails/
