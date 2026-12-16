@@ -1,5 +1,6 @@
 import { api } from "../api.js";
-import { button, field, form, h, moment, notify, pagedList, table, tag } from "../ui.js";
+import { changes, words } from "../changes.js";
+import { button, field, form, h, moment, notify, pageHead, pagedList, table, tag } from "../ui.js";
 
 export function usersPage({ user: me }) {
   let filters = {};
@@ -37,7 +38,7 @@ export function usersPage({ user: me }) {
       ], users, "No users match.");
     });
 
-  return [h("h1", {}, "Users"),
+  return [pageHead("Users", "Manage roles and access."),
     h("div", { class: "card" }, form([
       field("Name or email", "q", { type: "search", maxlength: 100 }),
       field("Role", "role", { options: [["", "Any"], ["member", "member"], ["librarian", "librarian"], ["admin", "admin"]] }),
@@ -47,21 +48,20 @@ export function usersPage({ user: me }) {
 
 export function auditPage() {
   let filters = {};
-  const json = (value) => value ? h("pre", {}, JSON.stringify(value)) : "—";
   const list = pagedList(
     (page) => api.get("/audit-logs", { ...filters, page }),
     (rows) => table([
-      ["When", (r) => moment(r.created_at)],
-      ["Actor", (r) => r.actor_id === null ? "system" : `user ${r.actor_id}`],
-      ["Action", (r) => r.action],
-      ["On", (r) => `${r.entity_type} ${r.entity_id ?? ""}`],
-      ["Before", (r) => json(r.before)],
-      ["After", (r) => json(r.after)],
+      ["When", (r) => h("span", { class: "nowrap" }, moment(r.created_at))],
+      ["Who", (r) => r.actor_id === null ? tag("System") : tag(`User #${r.actor_id}`, "info")],
+      ["What happened", (r) => h("div", {},
+        h("strong", {}, words(r.action)),
+        h("small", {}, `${words(r.entity_type)} #${r.entity_id ?? "-"} · ${r.action}`))],
+      ["Changes", (r) => changes(r.before, r.after)],
     ], rows, "No audit entries match."));
 
-  return [h("h1", {}, "Audit log"),
+  return [pageHead("Audit log", "Every change in the library, newest first."),
     h("div", { class: "card" }, form([
-      field("Action (exact)", "action", { placeholder: "loan.issued" }),
+      field("Action code (exact)", "action", { placeholder: "loan.issued" }),
       field("Record type", "entity_type", { placeholder: "loan" }),
     ], "Filter", async (v) => { filters = v; await list.first(); })),
     list];

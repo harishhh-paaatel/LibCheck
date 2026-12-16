@@ -1,6 +1,6 @@
 // Add books, authors and categories. Copies are managed on each book's page.
 import { api } from "../api.js";
-import { field, form, h, loader, notify } from "../ui.js";
+import { field, form, h, loader, notify, pageHead } from "../ui.js";
 
 async function authorId(name) {
   const page = await api.get("/authors", { q: name, page_size: 100 });
@@ -48,5 +48,5 @@ export function managePage() {
       h("h2", {}, "Categories"),
       h("div", { class: "card" }, h("p", {}, categories.map((c) => c.name).join(", ")), addCategory)];
   });
-  return [h("h1", {}, "Manage books"), view];
+  return [pageHead("Manage books", "Add titles and categories. Copies are added on each book's page."), view];
 }

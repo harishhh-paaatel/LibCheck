@@ -49,7 +49,7 @@ def test_business_rule_defaults_match_the_spec():
     assert s.fine_per_day_paise == 500  # Rs 5
     assert s.fine_cap_paise == 50_000  # Rs 500
     assert s.borrow_block_over_paise == 10_000  # Rs 100
-    assert s.hold_days == 3
+    assert s.hold_hours == 24
     assert s.access_token_minutes == 30
     assert s.max_page_size == 100
     assert s.email_max_retries == 3

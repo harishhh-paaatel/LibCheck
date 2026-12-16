@@ -18,9 +18,10 @@ router = APIRouter(prefix="/reservations", tags=["Circulation"])
     status_code=status.HTTP_201_CREATED,
     summary="Reserve a book",
     description=(
-        "Joins the queue for a book. Only allowed when no copy is available right now "
-        "(409 `copies_available` otherwise), and only one active reservation per member per "
-        "book (409 `already_reserved`). First come, first served."
+        "Reserve a book. If a copy is on the shelf it is held for you straight away (status "
+        "`ready`) and must be collected within 24 hours; otherwise you join the queue "
+        "(`queued`). One active reservation per member per book, and loans plus reservations "
+        "are limited like loans (409 `reservation_limit_reached`)."
     ),
     responses=errors(401, 404, 409, 422),
 )

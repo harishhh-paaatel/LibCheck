@@ -2,8 +2,9 @@
 
 A library management system: a REST API (FastAPI, SQLAlchemy 2, SQLite, Alembic) with a plain
 HTML/CSS/JavaScript frontend. Members search the catalogue, reserve books and see their loans
-and fines. Librarians issue and return books and manage stock. Admins manage accounts and read
-the audit log. A background worker sends email notifications.
+and fines. Librarians confirm reservations, issue and return books and manage stock. Admins
+manage accounts and read the audit log. A background worker sends email notifications and
+releases books that were reserved but not collected.
 
 This is a student project. All demo data is invented.
 
@@ -19,11 +20,28 @@ This is a student project. All demo data is invented.
   lockout after 5 wrong passwords.
 - **Catalogue and inventory:** books, authors, categories, physical copies with barcodes.
 - **Circulation:** borrow (up to 5, for 14 days), renew (twice), return, fines (Rs 5 per day,
-  at most Rs 500), payments and waivers, reservation queue with a 3-day hold.
+  at most Rs 500), payments and waivers, online reservations with a 24-hour collection window.
 - **Search:** title, author, ISBN and category, ranked, with partial words and small typos.
 - **Insights and notifications:** analytics, email reminders, audit log of every change.
 
+- **Interface:** a responsive design with a sidebar, a book-cover catalogue and a readable
+  audit log. The staff menu has the desk and management pages; "My loans", "My fines" and
+  "My reservations" are for members.
+
 All these numbers are in one file, [`backend/app/settings.py`](backend/app/settings.py).
+
+## Reserving a book
+
+1. A member opens a book and presses **Reserve this book**.
+2. If a copy is on the shelf it is held for them at once. If every copy is out, they join a
+   first-come, first-served queue and get the next copy that comes back.
+3. When the member collects the book, the librarian presses **Confirm & issue** on the desk,
+   which starts a 14-day loan.
+4. If that does not happen within 24 hours, the copy goes to the next person in the queue, or
+   back to the catalogue. The worker does this, so keep it running.
+
+A member's loans and reservations together cannot exceed 5, and a member who owes more than
+Rs 100 cannot reserve.
 
 ## Run it (Docker)
 
@@ -144,7 +162,7 @@ One call to `POST /api/v1/loans/{id}/return` runs in **one** transaction opened 
 
 1. Close the loan.
 2. If it is late, create the fine.
-3. If someone is waiting, hold the copy for the first in the queue for 3 days; otherwise mark
+3. If someone is waiting, hold the copy for the first in the queue for 24 hours; otherwise mark
    it available.
 4. Queue the emails (rows in `email_outbox`).
 5. Write the audit entries and commit.
@@ -180,6 +198,10 @@ return. Sending happens later in the worker.
 - Email is "at least once": a crash between sending and recording could send one twice. Run
   only one worker.
 - No password reset or email verification.
+- A member can reserve again after a hold expires, so up to 5 copies can be kept off the shelf
+  by someone who never collects them.
+- Without the worker, an expired hold is only released when someone next reserves or borrows
+  that title.
 - The Docker setup is for development: plain HTTP, ports bound to `127.0.0.1`.
 
 ## Note on AI assistance

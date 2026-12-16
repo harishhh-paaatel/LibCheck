@@ -12,7 +12,7 @@ from app.models.loan import Loan
 from app.models.reservation import Reservation
 from app.schemas.catalogue import BookCreate
 from app.services import catalogue, reservations
-from tests.factories import expire_hold, make_loan, seed_catalogue
+from tests.factories import expire_hold, make_fine, make_loan, seed_catalogue
 
 API = "/api/v1"
 
@@ -73,10 +73,55 @@ def give_back(client, desk, loan_id):
 # ------------------------------------------------------------- reserving
 
 
-def test_cannot_reserve_while_a_copy_is_available(api, people, seeded):
+def test_reserving_a_book_on_the_shelf_holds_it_for_24_hours(api, people, seeded, db_rows):
+    response = api.reserve(people[0], seeded.book_id)
+    assert response.status_code == 201
+    body = response.json()
+    assert body["status"] == "ready" and body["held_copy_barcode"] == seeded.barcode
+    expires = datetime.fromisoformat(body["hold_expires_at"])
+    assert timedelta(hours=23) < expires - datetime.now(UTC) <= timedelta(hours=24)
+    assert copy_state(db_rows) == "on_hold"
+    assert api.reserve(people[1], seeded.book_id).json()["status"] == "queued"
+
+
+def test_librarian_confirms_by_issuing_the_held_copy(client, desk, api, people, seeded, db_rows):
+    reservation = api.reserve(people[0], seeded.book_id).json()
+    issued = client.post(
+        f"{API}/loans",
+        json={"user_id": people[0].id, "barcode": reservation["held_copy_barcode"]},
+        headers=desk,
+    )
+    assert issued.status_code == 201
+    assert status_of(db_rows, reservation["id"]) == "fulfilled"
+    assert copy_state(db_rows) == "on_loan"
+
+
+def test_uncollected_reservation_returns_to_the_catalogue(app, api, people, seeded, db_rows):
+    reservation = api.reserve(people[0], seeded.book_id).json()
+    expire_hold(app, reservation["id"])
+    with app.state.db.write_session() as db:
+        reservations.sweep_expired_holds(db, app.state.settings)
+    assert status_of(db_rows, reservation["id"]) == "expired"
+    assert copy_state(db_rows) == "available"
+
+
+def test_reservations_and_loans_share_the_limit_of_5(app, admin, api, people):
+    books = [
+        seed_catalogue(app, admin, barcode=f"L{n}", isbn=f"978000000070{n}", title=f"T{n}")
+        for n in range(6)
+    ]
+    for book in books[:5]:
+        assert api.reserve(people[0], book.book_id).status_code == 201
+    response = api.reserve(people[0], books[5].book_id)
+    assert response.status_code == 409
+    assert response.json()["error"]["code"] == "reservation_limit_reached"
+
+
+def test_member_with_large_fines_cannot_reserve(app, admin, api, people, seeded):
+    make_fine(app, admin, people[0], seeded.book_id, days_late=30)  # Rs 150
     response = api.reserve(people[0], seeded.book_id)
     assert response.status_code == 409
-    assert response.json()["error"]["code"] == "copies_available"
+    assert response.json()["error"]["code"] == "fines_block_borrowing"
 
 
 def test_reserving_when_nothing_is_available_joins_the_queue(api, people, seeded, lent_out):
@@ -114,7 +159,7 @@ def test_reserve_unknown_book_is_404_and_book_without_copies_is_reservable(
 # ------------------------------------------- returning a copy with a queue
 
 
-def test_return_holds_the_copy_for_the_first_in_line_for_3_days(
+def test_return_holds_the_copy_for_the_first_in_line_for_24_hours(
     client, desk, api, people, seeded, lent_out, db_rows, audit_rows
 ):
     first = api.reserve(people[0], seeded.book_id).json()
@@ -125,7 +170,7 @@ def test_return_holds_the_copy_for_the_first_in_line_for_3_days(
     assert mine["status"] == "ready" and mine["id"] == first["id"]
     assert mine["held_copy_barcode"] == seeded.barcode
     expires = datetime.fromisoformat(mine["hold_expires_at"])
-    assert timedelta(days=2, hours=23) < expires - datetime.now(UTC) <= timedelta(days=3)
+    assert timedelta(hours=23) < expires - datetime.now(UTC) <= timedelta(hours=24)
     assert api.mine(people[1])["items"][0]["status"] == "queued"
     [returned] = audit_rows("loan.returned")
     assert returned.after["held_for_reservation_id"] == first["id"]
@@ -253,7 +298,7 @@ def test_expired_hold_moves_to_the_next_person(
     assert (status_of(db_rows, id1), status_of(db_rows, id2)) == ("expired", "ready")
     assert copy_state(db_rows) == "on_hold"  # still held, now for the second person
     new_hold = next(r for r in db_rows(Reservation) if r.id == id2).hold_expires_at
-    assert new_hold > utcnow() + timedelta(days=2, hours=23)  # a fresh 3 days
+    assert new_hold > utcnow() + timedelta(hours=23)  # a fresh 24 hours
     assert api.mine(second)["items"][0]["status"] == "ready"
     [expired_row] = audit_rows("reservation.expired")
     assert expired_row.actor_id is None  # done by the system

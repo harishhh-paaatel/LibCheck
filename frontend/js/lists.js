@@ -31,9 +31,9 @@ export function loanList(params, { staff = false, onChange } = {}) {
       };
       const columns = [
         ["Book", (l) => h("a", { href: `#/books/${l.book.id}` }, l.book.title)],
-        ["Copy", (l) => l.barcode],
-        ["Borrowed", (l) => day(l.borrowed_at)],
-        ["Due", (l) => day(l.due_at)],
+        ["Copy", (l) => h("span", { class: "nowrap" }, l.barcode)],
+        ["Borrowed", (l) => h("span", { class: "nowrap" }, day(l.borrowed_at))],
+        ["Due", (l) => h("span", { class: "nowrap" }, day(l.due_at))],
         ["Status", loanState],
         ["Actions", actions],
       ];
@@ -80,7 +80,7 @@ export function fineList(params, { staff = false, admin = false } = {}) {
     });
 }
 
-export function reservationList(params, { staff = false } = {}) {
+export function reservationList(params, { staff = false, onChange } = {}) {
   return pagedList(
     (page) => api.get("/reservations", { ...params(), page }),
     (reservations, reload) => {
@@ -88,25 +88,35 @@ export function reservationList(params, { staff = false } = {}) {
         if (r.status === "ready") {
           return r.hold_expired
             ? tag("hold expired", "bad")
-            : tag(`ready, collect by ${moment(r.hold_expires_at)}`, "good");
+            : tag(`collect by ${moment(r.hold_expires_at)}`, "good");
         }
         if (r.status === "queued") return tag(`queued, number ${r.queue_position} in line`);
         return tag(r.status);
       };
-      const cancel = (r) => ["queued", "ready"].includes(r.status) && button("Cancel", async () => {
-        await api.delete(`/reservations/${r.id}`);
+      const done = async (message) => {
         await reload();
-        notify("Reservation cancelled.");
-      }, { kind: "danger", confirm: `Cancel the reservation for "${r.book.title}"?` });
+        onChange?.();
+        notify(message);
+      };
+      const actions = (r) => ["queued", "ready"].includes(r.status) && h("div", { class: "actions" },
+        // The member is at the desk: confirming issues the held copy to them.
+        staff && r.status === "ready" && !r.hold_expired && button("Confirm & issue", async () => {
+          const loan = await api.post("/loans", { user_id: r.user.id, barcode: r.held_copy_barcode });
+          await done(`Issued "${loan.book.title}" to ${r.user.name}. Due ${day(loan.due_at)}.`);
+        }),
+        button("Cancel", async () => {
+          await api.delete(`/reservations/${r.id}`);
+          await done("Reservation cancelled.");
+        }, { kind: "danger", confirm: `Cancel the reservation for "${r.book.title}"?` }));
       const columns = [
         ["Book", (r) => h("a", { href: `#/books/${r.book.id}` }, r.book.title)],
         ["Requested", (r) => day(r.created_at)],
         ["Status", status],
-        ["Actions", cancel],
+        ["Actions", actions],
       ];
       if (staff) {
-        columns.splice(1, 0, ["Member", (r) => r.user.name],
-          ["Held copy", (r) => r.held_copy_barcode ?? "—"]);
+        columns.splice(1, 1, // "Member" and "Held copy" replace "Requested"
+          ["Member", (r) => r.user.name], ["Held copy", (r) => r.held_copy_barcode ?? "—"]);
       }
       return table(columns, reservations, "No reservations to show.");
     });

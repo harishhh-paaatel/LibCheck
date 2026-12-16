@@ -9,14 +9,16 @@
   <link rel="icon" href="data:,">
   <link rel="stylesheet" href="css/style.css">
 </head>
-<body>
+<body class="signed-out">
   <a class="skip" href="#main">Skip to content</a>
-  <header>
+  <header class="side">
     <a class="brand" href="#/books">LibCheck</a>
     <nav id="nav" aria-label="Main"></nav>
   </header>
-  <div id="notice" role="status" aria-live="polite"></div>
-  <main id="main" tabindex="-1"></main>
+  <div class="page">
+    <div id="notice" role="status" aria-live="polite"></div>
+    <main id="main" tabindex="-1"></main>
+  </div>
   <noscript>LibCheck needs JavaScript.</noscript>
   <script type="module" src="js/main.js"></script>
 </body>

@@ -79,6 +79,9 @@ export function form(fields, submitLabel, onSubmit, { layout = "row" } = {}) {
   }, fields, h("button", { type: "submit" }, submitLabel));
 }
 
+export const pageHead = (title, subtitle) =>
+  h("div", { class: "page-head" }, h("h1", {}, title), subtitle && h("p", {}, subtitle));
+
 export const state = (text, kind = "") => h("p", { class: `state ${kind}` }, text);
 
 export function table(columns, rows, emptyText = "Nothing here yet.") {

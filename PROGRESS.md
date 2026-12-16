@@ -52,3 +52,4 @@ Read this first when continuing in a new session.
 - Frontend: serve `frontend/` on http://localhost:8080; it calls the API on port 8000 of the same host. Hash routing, one index.html. Token in sessionStorage.
 
 - Removed fines.user_id (3NF): edited the original fines migration because nothing is deployed. Delete any older local database and migrate again.
+- 2026-12-17: members can reserve any book; a shelf copy is held 24h (hold_hours), librarian confirms by issuing it (desk "Confirm & issue"), else it returns to the catalogue (worker sweep). Loans + reservations capped at 5; fines over Rs 100 block reserving. Replaces the "no reserving while available" rule and the 3-day hold. My loans/fines/reservations pages are member-only.

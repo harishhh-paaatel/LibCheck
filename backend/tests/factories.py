@@ -59,7 +59,7 @@ def make_fine(app, actor, user, book_id, days_late=3):
 
 
 def expire_hold(app, reservation_id):
-    """Pretend the 3-day hold ran out (tests cannot wait 3 days)."""
+    """Pretend the hold ran out (tests cannot wait a day)."""
     from datetime import timedelta
 
     from sqlalchemy import text

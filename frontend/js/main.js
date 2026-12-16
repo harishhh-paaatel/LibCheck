@@ -8,20 +8,22 @@ import { bookPage, cataloguePage } from "./pages/catalogue.js";
 import { deskPage } from "./pages/desk.js";
 import { managePage } from "./pages/manage.js";
 import { myFinesPage, myLoansPage, myReservationsPage } from "./pages/mine.js";
+import { icon } from "./icons.js";
 import { button, h, notify, state } from "./ui.js";
 
 const ANY = ["member", "librarian", "admin"];
 const STAFF = ["librarian", "admin"];
 const ADMIN = ["admin"];
+const MEMBER = ["member"]; // staff work from the desk instead
 
 const ROUTES = [
   { path: /^login$/, page: loginPage },
   { path: /^register$/, page: registerPage },
   { path: /^books$/, page: cataloguePage, roles: ANY, nav: ["books", "Catalogue"] },
   { path: /^books\/(\d+)$/, page: bookPage, roles: ANY },
-  { path: /^my-loans$/, page: myLoansPage, roles: ANY, nav: ["my-loans", "My loans"] },
-  { path: /^my-fines$/, page: myFinesPage, roles: ANY, nav: ["my-fines", "My fines"] },
-  { path: /^my-reservations$/, page: myReservationsPage, roles: ANY, nav: ["my-reservations", "My reservations"] },
+  { path: /^my-loans$/, page: myLoansPage, roles: MEMBER, nav: ["my-loans", "My loans"] },
+  { path: /^my-fines$/, page: myFinesPage, roles: MEMBER, nav: ["my-fines", "My fines"] },
+  { path: /^my-reservations$/, page: myReservationsPage, roles: MEMBER, nav: ["my-reservations", "My reservations"] },
   { path: /^desk$/, page: deskPage, roles: STAFF, nav: ["desk", "Desk"] },
   { path: /^manage$/, page: managePage, roles: STAFF, nav: ["manage", "Manage books"] },
   { path: /^analytics$/, page: analyticsPage, roles: STAFF, nav: ["analytics", "Analytics"] },
@@ -47,12 +49,16 @@ function signOut() {
 
 function drawNav(current) {
   const nav = document.getElementById("nav");
+  document.body.classList.toggle("signed-out", !user);
   if (!user) return nav.replaceChildren();
   nav.replaceChildren(
     ...ROUTES.filter((r) => r.nav && r.roles.includes(user.role)).map((r) =>
-      h("a", { href: `#/${r.nav[0]}`, "aria-current": r.nav[0] === current ? "page" : null }, r.nav[1])),
-    h("span", { class: "who" }, `${user.name} (${user.role})`),
-    button("Log out", async () => signOut(), { kind: "secondary" }));
+      h("a", { href: `#/${r.nav[0]}`, "aria-current": r.nav[0] === current ? "page" : null },
+        icon(r.nav[0]), r.nav[1])),
+    h("div", { class: "who" },
+      h("span", { class: "avatar", "aria-hidden": "true" }, user.name.charAt(0).toUpperCase()),
+      h("span", {}, user.name, h("small", {}, user.role))),
+    button("Log out", async () => signOut(), { kind: "logout" }));
 }
 
 async function render() {

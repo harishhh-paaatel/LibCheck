@@ -1,17 +1,24 @@
-"""Reservations (a queue per book) and holds (a returned copy kept for the first in line)."""
+"""Reservations and holds.
+
+A member reserves a book. If a copy is on the shelf it is held for them at once; otherwise
+they join the queue and get the next copy that comes back. A held copy must be collected
+(the librarian confirms by issuing it) within `hold_hours`, or it goes to the next person,
+or back to the catalogue.
+"""
 
 from datetime import datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.errors import Conflict, Forbidden, NotFound
 from app.models.base import utcnow
 from app.models.catalogue import Book, Copy
+from app.models.loan import Loan
 from app.models.reservation import Reservation
 from app.models.user import User
-from app.services import audit
+from app.services import audit, fines
 from app.services import email as outbox
 from app.services.common import paginate
 from app.settings import Settings
@@ -55,12 +62,36 @@ def active_for_user(db: Session, user_id: int, book_id: int) -> Reservation | No
 # ---------------------------------------------------------------- the queue
 
 
+def _hold(
+    db: Session,
+    settings: Settings,
+    actor_id: int | None,
+    reservation: Reservation,
+    copy: Copy,
+    now: datetime,
+) -> None:
+    """Keep this copy for this reservation for `hold_hours`. No commit here."""
+    before = snapshot(reservation)
+    reservation.status = "ready"
+    reservation.held_copy = copy
+    reservation.hold_expires_at = now + timedelta(hours=settings.hold_hours)
+    copy.status = "on_hold"
+    db.flush()
+    audit.record(
+        db, actor_id=actor_id, action="reservation.ready", entity_type="reservation",
+        entity_id=reservation.id, before=before, after=snapshot(reservation),
+    )  # fmt: skip
+    outbox.queue_reservation_ready(
+        db, reservation.user, reservation.book.title, reservation.id, reservation.hold_expires_at
+    )
+
+
 def release_copy(
     db: Session, settings: Settings, actor_id: int | None, copy: Copy, now: datetime
 ) -> Reservation | None:
     """A copy just became free. Hold it for the FIRST person in the queue (oldest
-    reservation, first come first served) for `hold_days` days; with no queue it simply
-    becomes available. Runs inside the caller's transaction (no commit here)."""
+    reservation, first come first served); with no queue it goes back to the catalogue as
+    available. Runs inside the caller's transaction (no commit here)."""
     first = db.scalar(
         select(Reservation)
         .where(Reservation.book_id == copy.book_id, Reservation.status == "queued")
@@ -70,25 +101,13 @@ def release_copy(
     if first is None:
         copy.status = "available"
         return None
-    before = snapshot(first)
-    first.status = "ready"
-    first.held_copy = copy
-    first.hold_expires_at = now + timedelta(days=settings.hold_days)
-    copy.status = "on_hold"
-    db.flush()
-    audit.record(
-        db, actor_id=actor_id, action="reservation.ready", entity_type="reservation",
-        entity_id=first.id, before=before, after=snapshot(first),
-    )  # fmt: skip
-    outbox.queue_reservation_ready(
-        db, first.user, first.book.title, first.id, first.hold_expires_at
-    )
+    _hold(db, settings, actor_id, first, copy, now)
     return first
 
 
 def expire_holds(db: Session, settings: Settings, now: datetime, book_id: int | None = None) -> int:
     """Holds that were not collected in time expire; the copy goes to the next person in
-    the queue (a new 3-day hold) or becomes available. Returns how many expired.
+    the queue (a new hold) or back to the catalogue. Returns how many expired.
     No commit here: the caller decides (see sweep_expired_holds)."""
     query = (
         select(Reservation)
@@ -158,14 +177,9 @@ def reserve(
         raise NotFound("Book not found.", "book_not_found")
     if expire_holds(db, settings, now, book_id=book.id):
         db.commit()  # the sweep is real, finished work: keep it whatever happens next
-    db.refresh(book)
-    if book.available_copies > 0:
-        raise Conflict(
-            "A copy is available right now. Borrow it at the desk instead of reserving.",
-            "copies_available",
-        )
     if active_for_user(db, user.id, book.id) is not None:
         raise Conflict("You already have an active reservation for this book.", "already_reserved")
+    _check_member_may_reserve(db, settings, user)
     reservation = Reservation(book_id=book.id, user_id=user.id, created_at=now)
     db.add(reservation)
     try:
@@ -179,9 +193,36 @@ def reserve(
         db, actor_id=user.id, action="reservation.created", entity_type="reservation",
         entity_id=reservation.id, after=snapshot(reservation),
     )  # fmt: skip
+    copy = db.scalar(
+        select(Copy)
+        .where(Copy.book_id == book.id, Copy.status == "available")
+        .order_by(Copy.id)
+        .limit(1)
+    )
+    if copy is not None:  # on the shelf: hold it straight away
+        _hold(db, settings, user.id, reservation, copy, now)
     db.commit()
     db.refresh(reservation)
     return reservation
+
+
+def _check_member_may_reserve(db: Session, settings: Settings, user: User) -> None:
+    """The same limits as borrowing, so nobody can lock up copies they could not take."""
+    loans = db.scalar(
+        select(func.count(Loan.id)).where(Loan.user_id == user.id, Loan.returned_at.is_(None))
+    )
+    waiting = db.scalar(
+        select(func.count(Reservation.id)).where(
+            Reservation.user_id == user.id, Reservation.status.in_(ACTIVE)
+        )
+    )
+    if loans + waiting >= settings.max_active_loans:
+        raise Conflict(
+            f"Loans and reservations together cannot exceed {settings.max_active_loans}.",
+            "reservation_limit_reached",
+        )
+    if fines.total_owed_paise(db, user.id) > settings.borrow_block_over_paise:
+        raise Conflict("Please pay your fines before reserving.", "fines_block_borrowing")
 
 
 def get_reservation(db: Session, reservation_id: int, viewer: User) -> Reservation:

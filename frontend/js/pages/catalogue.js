@@ -1,5 +1,16 @@
 import { api } from "../api.js";
-import { button, field, form, h, loader, notify, pagedList, state, table, tag } from "../ui.js";
+import { button, field, form, h, loader, moment, notify, pageHead, pagedList, state, table, tag } from "../ui.js";
+
+const cover = (book) =>
+  h("div", { class: `cover tone-${book.category.id % 6}`, "aria-hidden": "true" },
+    h("span", { class: "cover-title" }, book.title),
+    h("span", { class: "cover-author" }, book.authors.map((a) => a.name).join(", ")));
+
+const bookCard = (b) => h("a", { class: "book", href: `#/books/${b.id}` },
+  cover(b),
+  h("strong", {}, b.title),
+  h("small", {}, `${b.authors.map((a) => a.name).join(", ")} · ${b.category.name}`),
+  tag(`${b.available_copies} of ${b.total_copies} available`, b.available_copies ? "good" : "bad"));
 
 export function cataloguePage() {
   let filters = {};
@@ -8,13 +19,9 @@ export function cataloguePage() {
     (books, _reload, data) => h("div", {},
       data.search_mode === "fuzzy" && books.length > 0 &&
         state("No exact match. Showing similar titles and authors."),
-      table([
-        ["Title", (b) => h("a", { href: `#/books/${b.id}` }, b.title)],
-        ["Authors", (b) => b.authors.map((a) => a.name).join(", ")],
-        ["Category", (b) => b.category.name],
-        ["Availability", (b) => tag(`${b.available_copies} of ${b.total_copies} available`,
-          b.available_copies ? "good" : "bad")],
-      ], books, filters.q ? "No books match your search." : "No books found.")));
+      books.length
+        ? h("div", { class: "shelf" }, books.map(bookCard))
+        : state(filters.q ? "No books match your search." : "No books found.")));
 
   const filterBar = loader(async () => {
     const categories = await api.get("/categories");
@@ -24,26 +31,44 @@ export function cataloguePage() {
       field("Availability", "available", { options: [["", "Any"], ["true", "Available now"], ["false", "All out"]] }),
     ], "Search", async (values) => { filters = values; await list.first(); });
   });
-  return [h("h1", {}, "Catalogue"), h("div", { class: "card" }, filterBar), list];
+  return [pageHead("Catalogue", "Discover your next read."), h("div", { class: "card" }, filterBar), list];
+}
+
+// What a member can do with this book: their reservation if they have one, else the button.
+function reserveBox(book, mine, reload) {
+  if (mine) {
+    return h("p", {}, mine.status === "ready"
+      ? tag(`Reserved for you. Collect it before ${moment(mine.hold_expires_at)}`, "good")
+      : tag(`You are number ${mine.queue_position} in the queue`, "info"));
+  }
+  return h("div", {},
+    h("p", {}, book.available_copies
+      ? "Reserve it and collect it at the library desk within 24 hours."
+      : "All copies are out. Reserve it to join the queue."),
+    button("Reserve this book", async () => {
+      const reservation = await api.post("/reservations", { book_id: book.id });
+      await reload();
+      notify(reservation.status === "ready"
+        ? `Reserved. Collect it at the desk before ${moment(reservation.hold_expires_at)}.`
+        : `Reserved. You are number ${reservation.queue_position} in line.`);
+    }));
 }
 
 export function bookPage({ params, user }) {
   const id = Number(params[0]);
   const view = loader(async () => {
     const book = await api.get(`/books/${id}`);
+    const mine = user.role === "member"
+      ? (await api.get("/reservations", { book_id: id, user_id: user.id, status: "active" })).items[0]
+      : null;
     const details = h("div", { class: "card" },
       h("p", {}, `By ${book.authors.map((a) => a.name).join(", ")}`),
       h("p", {}, `${book.category.name} · ISBN ${book.isbn}${book.published_year ? ` · ${book.published_year}` : ""}`),
       book.description && h("p", {}, book.description),
       h("p", {}, tag(`${book.available_copies} of ${book.total_copies} available`,
         book.available_copies ? "good" : "bad")),
-      book.available_copies
-        ? h("p", {}, "Borrow it at the library desk.")
-        : button("Reserve this book", async () => {
-            const reservation = await api.post("/reservations", { book_id: id });
-            notify(`Reserved. You are number ${reservation.queue_position ?? 1} in line.`);
-          }));
-    const parts = [h("h1", {}, book.title), details];
+      user.role === "member" && reserveBox(book, mine, () => view.reload()));
+    const parts = [pageHead(book.title), h("div", { class: "book-detail" }, cover(book), details)];
     if (user.role !== "member") parts.push(await staffSection(book, () => view.reload()));
     return parts;
   });

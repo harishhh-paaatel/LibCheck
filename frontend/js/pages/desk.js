@@ -1,7 +1,7 @@
 // The librarian's desk: issue, return, take fine payments.
 import { api } from "../api.js";
 import { fineList, loanList, reservationList } from "../lists.js";
-import { button, day, field, form, h, notify, state, table } from "../ui.js";
+import { button, day, field, form, h, notify, pageHead, state, table } from "../ui.js";
 
 export function deskPage({ user }) {
   let member = null;
@@ -9,7 +9,8 @@ export function deskPage({ user }) {
   const chosen = h("p", {}, "No member chosen yet.");
   const matches = h("div", {});
   const fines = fineList(() => ({ status: "open" }), { staff: true, admin: user.role === "admin" });
-  const holds = reservationList(() => ({ status: "active" }), { staff: true });
+  const holds = reservationList(() => ({ status: "active" }),
+    { staff: true, onChange: () => loans.first() });
   const loans = loanList(() => ({ status: "active", barcode: barcodeFilter }),
     { staff: true, onChange: () => { fines.reload(); holds.reload(); } });
 
@@ -58,13 +59,14 @@ export function deskPage({ user }) {
   }, { kind: "secondary" });
 
   return [
-    h("h1", {}, "Librarian desk"),
-    h("h2", {}, "Issue a book"),
-    h("div", { class: "card" }, findMember, matches, chosen, issue),
-    h("h2", {}, "Return a book"),
-    h("div", { class: "card" }, lookup, copyInfo, h("p", {}, showAll)),
-    loans,
+    pageHead("Librarian desk", "Confirm reservations, issue, return and collect fines."),
+    h("h2", {}, "Reservations to confirm"),
+    h("p", { class: "muted" }, "Confirm when the member collects the book. Uncollected books are released after 24 hours."),
+    holds,
+    h("div", { class: "split" },
+      h("section", { class: "card" }, h("h2", {}, "Issue a book"), findMember, matches, chosen, issue),
+      h("section", { class: "card" }, h("h2", {}, "Find a returned book"), lookup, copyInfo, showAll)),
+    h("h2", {}, "Active loans"), loans,
     h("h2", {}, "Unpaid fines"), fines,
-    h("h2", {}, "Reservations"), holds,
   ];
 }

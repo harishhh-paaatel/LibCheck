@@ -49,7 +49,7 @@ class Settings(BaseSettings):
     fine_per_day_paise: int = 500  # Rs 5 per day late
     fine_cap_paise: int = 50_000  # Rs 500 per loan
     borrow_block_over_paise: int = 10_000  # owing MORE than Rs 100 blocks borrowing
-    hold_days: int = 3  # a returned copy is held this long for the first in queue
+    hold_hours: int = 24  # a reserved copy is kept this long for the member to collect it
     reminder_days_before_due: int = 2
 
     # ---- search -----------------------------------------------------------

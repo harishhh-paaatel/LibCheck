@@ -100,8 +100,8 @@ def queue_reservation_ready(db: Session, user, book_title: str, reservation_id: 
         subject=f"Your reserved book is ready: {book_title}",
         body=(
             f'Hello {user.name},\n\n"{book_title}" is being held for you.\n'
-            f"Please collect it at the library desk by {_day(until)}; after that it goes to "
-            "the next person in the queue.\n\nLibCheck"
+            f"Please collect it at the library desk before {_day(until)}, "
+            f"{until:%H:%M} UTC. After that the hold is released.\n\nLibCheck"
         ),
         dedupe_key=f"reservation_ready:{reservation_id}",
     )
