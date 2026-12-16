@@ -20,12 +20,10 @@ class Fine(Base):
         CheckConstraint("amount_paise > 0", name="amount_positive"),
         CheckConstraint("waived_paise >= 0", name="waived_non_negative"),
         CheckConstraint("waived_paise <= amount_paise", name="waived_within_amount"),
-        Index("ix_fines_user_id", "user_id"),
     )
 
     id: Mapped[int] = mapped_column(primary_key=True)
     loan_id: Mapped[int] = mapped_column(ForeignKey("loans.id"), unique=True)
-    user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
     amount_paise: Mapped[int]
     waived_paise: Mapped[int] = mapped_column(default=0, server_default=text("0"))
     waived_by_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), default=None)
@@ -33,7 +31,14 @@ class Fine(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
 
     loan: Mapped[Loan] = relationship(lazy="joined")
-    user: Mapped[User] = relationship(foreign_keys=[user_id], lazy="joined")
+    # Who owes the fine is whoever borrowed: read through the loan, never stored twice (3NF).
+    user: Mapped[User] = relationship(
+        secondary="loans",
+        primaryjoin="Fine.loan_id == Loan.id",
+        secondaryjoin="Loan.user_id == User.id",
+        viewonly=True,
+        lazy="joined",
+    )
     payments: Mapped[list["FinePayment"]] = relationship(order_by="FinePayment.id", lazy="selectin")
 
     @property
@@ -56,6 +61,10 @@ class FinePayment(Base):
     paid_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     received_by_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
 
+
+Fine.user_id = column_property(
+    select(Loan.user_id).where(Loan.id == Fine.loan_id).correlate_except(Loan).scalar_subquery()
+)
 
 Fine.paid_paise = column_property(
     select(func.coalesce(func.sum(FinePayment.amount_paise), 0))

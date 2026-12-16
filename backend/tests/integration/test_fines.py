@@ -250,19 +250,19 @@ def test_total_owed_adds_up_across_fines(app, admin, member, seeded, db):
 def test_database_checks_waived_cannot_exceed_amount(app, admin, member, seeded):
     loan_id, _ = make_fine(app, admin, member, seeded.book_id, days_late=2)
     insert = (
-        "INSERT INTO fines (loan_id, user_id, amount_paise, waived_paise, created_at) "
-        "VALUES ({loan}, {user}, {amount}, {waived}, '2026-01-01')"
+        "INSERT INTO fines (loan_id, amount_paise, waived_paise, created_at) "
+        "VALUES ({loan}, {amount}, {waived}, '2026-01-01')"
     )
     with app.state.db.write_session() as db:
         db.execute(text("DELETE FROM fines"))  # free the loan_id for the raw inserts below
         with pytest.raises(IntegrityError, match="waived_within_amount"):
-            db.execute(text(insert.format(loan=loan_id, user=member.id, amount=500, waived=501)))
+            db.execute(text(insert.format(loan=loan_id, amount=500, waived=501)))
         db.rollback()
         with pytest.raises(IntegrityError, match="amount_positive"):
-            db.execute(text(insert.format(loan=loan_id, user=member.id, amount=0, waived=0)))
+            db.execute(text(insert.format(loan=loan_id, amount=0, waived=0)))
         db.rollback()
         with pytest.raises(IntegrityError, match="waived_non_negative"):
-            db.execute(text(insert.format(loan=loan_id, user=member.id, amount=500, waived=-1)))
+            db.execute(text(insert.format(loan=loan_id, amount=500, waived=-1)))
         db.rollback()
 
 

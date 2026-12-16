@@ -127,7 +127,15 @@ reservation per member and book, payments plus waivers never above the fine, and
 that cannot be updated or deleted.
 
 Values that could drift are calculated, not stored: available copies, amount paid, amount owed
-and queue position.
+and queue position. A fine does not store who owes it; that is read through its loan.
+
+The tables are in third normal form apart from these deliberate choices:
+
+- `copies.status` is stored, although "on loan" and "on hold" could be derived from loans and
+  reservations. It also records "withdrawn", and it makes availability cheap to read.
+- `reservations.book_id` is needed while queuing; once a copy is held, the copy implies it.
+- `audit_logs` and `email_outbox` keep snapshots (JSON values, the address used) on purpose,
+  because history must not change when a record does.
 
 ## How a return works
 

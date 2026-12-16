@@ -54,7 +54,7 @@ def create_fine_if_late(
     )
     if amount <= 0:
         return None
-    fine = Fine(loan_id=loan.id, user_id=loan.user_id, amount_paise=amount, created_at=now)
+    fine = Fine(loan_id=loan.id, amount_paise=amount, created_at=now)
     db.add(fine)
     db.flush()
     db.refresh(fine)

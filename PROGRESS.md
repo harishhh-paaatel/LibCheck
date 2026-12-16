@@ -19,7 +19,7 @@ Read this first when continuing in a new session.
 - Browser click-through as member, librarian, admin (desktop and phone width)
 
 ## Left
-- Confirm GitHub Actions passes (Docker is not installed locally)
+- Nothing from the phase plan. GitHub Actions (tests + Docker stack) passed on the Phase 11 commit.
 ## Known problems / limits
 - Docker is not installed on the dev machine, so Compose is not run locally (CI job builds it).
 
@@ -50,3 +50,5 @@ Read this first when continuing in a new session.
 - A one-off 25-minute test run on day 1 did not reproduce (464 tests in 43s the next day).
 - Analytics: staff only; weeks start Monday in UTC; 'most borrowed' is all time.
 - Frontend: serve `frontend/` on http://localhost:8080; it calls the API on port 8000 of the same host. Hash routing, one index.html. Token in sessionStorage.
+
+- Removed fines.user_id (3NF): edited the original fines migration because nothing is deployed. Delete any older local database and migrate again.

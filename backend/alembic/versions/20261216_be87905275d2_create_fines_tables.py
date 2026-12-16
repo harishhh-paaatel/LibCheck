@@ -22,7 +22,6 @@ def upgrade() -> None:
         "fines",
         sa.Column("id", sa.Integer(), nullable=False),
         sa.Column("loan_id", sa.Integer(), nullable=False),
-        sa.Column("user_id", sa.Integer(), nullable=False),
         sa.Column("amount_paise", sa.Integer(), nullable=False),
         sa.Column("waived_paise", sa.Integer(), server_default=sa.text("0"), nullable=False),
         sa.Column("waived_by_id", sa.Integer(), nullable=True),
@@ -34,16 +33,12 @@ def upgrade() -> None:
         ),
         sa.CheckConstraint("waived_paise >= 0", name=op.f("ck_fines_waived_non_negative")),
         sa.ForeignKeyConstraint(["loan_id"], ["loans.id"], name=op.f("fk_fines_loan_id_loans")),
-        sa.ForeignKeyConstraint(["user_id"], ["users.id"], name=op.f("fk_fines_user_id_users")),
         sa.ForeignKeyConstraint(
             ["waived_by_id"], ["users.id"], name=op.f("fk_fines_waived_by_id_users")
         ),
         sa.PrimaryKeyConstraint("id", name=op.f("pk_fines")),
         sa.UniqueConstraint("loan_id", name=op.f("uq_fines_loan_id")),
     )
-    with op.batch_alter_table("fines", schema=None) as batch_op:
-        batch_op.create_index("ix_fines_user_id", ["user_id"], unique=False)
-
     op.create_table(
         "fine_payments",
         sa.Column("id", sa.Integer(), nullable=False),
@@ -115,8 +110,5 @@ def downgrade() -> None:
         batch_op.drop_index("ix_fine_payments_fine_id")
 
     op.drop_table("fine_payments")
-    with op.batch_alter_table("fines", schema=None) as batch_op:
-        batch_op.drop_index("ix_fines_user_id")
-
     op.drop_table("fines")
     # ### end Alembic commands ###
